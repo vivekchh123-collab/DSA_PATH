@@ -9,6 +9,15 @@ import {
 } from "@clerk/nextjs";
 import { TOPICS } from "@/lib/topics";
 import Calendar from "@/components/Calendar";
+import Momentum from "@/components/Momentum"; // NEW
+import {
+  BADGES,
+  calcStats,
+  dailyChallenge,
+  earnedIds,
+  nextUp,
+} from "@/lib/momentum"; // NEW
+import { burst } from "@/lib/confetti"; // NEW
 
 export type Problem = {
   id: number;
@@ -25,6 +34,13 @@ type Counts = {
   registered: number | null;
 };
 type Tally = { done: number; total: number };
+type Tab = "calendar" | "skills" | "streak"; // NEW
+
+const TAB_LABEL: Record<Tab, string> = {
+  calendar: "Calendar",
+  skills: "Skills",
+  streak: "🔥 Streak",
+}; // NEW
 
 const DIFF: Record<string, string> = {
   Easy: "text-emerald-400",
@@ -35,7 +51,6 @@ const STORE = "dsapath-solved";
 const STRONG_AT = 25; // solved problems in a topic to be called "Strong"
 const GOOD_AT = 10; // ... and "Good"
 const todayKey = () => new Date().toLocaleDateString("en-CA");
-// NEW: "23 Oct 2026" style label for the date banner
 const formatDay = (k: string) =>
   new Date(k + "T00:00:00").toLocaleDateString("en-US", {
     day: "numeric",
@@ -61,14 +76,14 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
   const [q, setQ] = useState("");
   const [leftOpen, setLeftOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
-  const [tab, setTab] = useState<"calendar" | "skills">("calendar");
+  const [tab, setTab] = useState<Tab>("calendar");
   const [solved, setSolved] = useState<Record<number, string>>({});
   const [counts, setCounts] = useState<Counts | null>(null);
   const [barHidden, setBarHidden] = useState(false);
-  const [activeDate, setActiveDate] = useState(todayKey()); // NEW: the date new ticks are counted on
-  const [notice, setNotice] = useState(""); // NEW: small message bar
+  const [activeDate, setActiveDate] = useState(todayKey()); // the date new ticks are counted on
+  const [notice, setNotice] = useState("");
 
-  // CHANGED: ticks are saved only for signed-in users.
+  // Ticks are saved only for signed-in users.
   // Guests can tick during the visit, but nothing is stored and a reload clears it.
   useEffect(() => {
     if (!isLoaded) return;
@@ -83,7 +98,7 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
     }
   }, [isLoaded, isSignedIn]);
 
-  // NEW: hide the notice after a few seconds
+  // Hide the notice after a few seconds
   useEffect(() => {
     if (!notice) return;
     const t = setTimeout(() => setNotice(""), 6000);
@@ -126,8 +141,15 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // CHANGED: ticks count on the date picked in the calendar, and guests are not saved
-  const toggle = (id: number) => {
+  const byId = useMemo(
+    () => new Map(problems.map((p) => [p.id, p] as const)),
+    [problems],
+  );
+  const today = todayKey();
+
+  // NEW: ticks can come from the problem list or from the daily challenge card.
+  // `at` is where on the screen the confetti should start.
+  const toggle = (id: number, at?: { x: number; y: number }) => {
     const nowSolved = !solved[id];
     if (nowSolved && activeDate > todayKey()) {
       setNotice(
@@ -141,12 +163,28 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
     else delete next[id];
     setSolved(next);
 
+    if (nowSolved && at) burst(at.x, at.y); // NEW: confetti
+
     if (!isSignedIn) {
       setNotice(
         "Sign in to save your progress. Without an account, ticks disappear when you reload.",
       );
       return;
     }
+
+    // NEW: tell the user when a badge was just unlocked
+    if (nowSolved) {
+      const had = new Set(earnedIds(calcStats(solved, byId, todayKey())));
+      const after = calcStats(next, byId, todayKey());
+      const fresh = BADGES.filter((b) => b.earned(after) && !had.has(b.id));
+      if (fresh.length) {
+        setNotice(
+          `🏅 Badge unlocked: ${fresh.map((b) => `${b.emoji} ${b.name}`).join(", ")}`,
+        );
+        if (at) burst(at.x, at.y, 70);
+      }
+    }
+
     fetch("/api/progress", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -164,11 +202,6 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
         }),
       );
   };
-
-  const byId = useMemo(
-    () => new Map(problems.map((p) => [p.id, p] as const)),
-    [problems],
-  );
 
   const topicStats = useMemo(() => {
     const t: Record<string, Tally> = {};
@@ -202,7 +235,20 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
     [topicStats],
   );
 
-  const today = todayKey();
+  // NEW: streak, badges, daily challenge and "next up"
+  const stats = useMemo(
+    () => calcStats(solved, byId, today),
+    [solved, byId, today],
+  );
+  const daily = useMemo(
+    () => dailyChallenge(problems, today),
+    [problems, today],
+  );
+  const next = useMemo(
+    () => nextUp(problems, solved, topic),
+    [problems, solved, topic],
+  );
+
   const todayList = useMemo(
     () => problems.filter((p) => solved[p.id] === today),
     [problems, solved, today],
@@ -230,6 +276,17 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
         )
       : res;
   }, [problems, topic, diff, q]);
+
+  // NEW: open a random unsolved problem from whatever list is on screen
+  const surprise = () => {
+    const pool = list.filter((p) => !solved[p.id] && !p.premium);
+    if (!pool.length) {
+      setNotice("Nothing unsolved in this list. Try another topic or filter!");
+      return;
+    }
+    const p = pool[Math.floor(Math.random() * pool.length)];
+    window.open(lcUrl(p.slug), "_blank", "noopener,noreferrer");
+  };
 
   const closeAll = () => {
     setLeftOpen(false);
@@ -339,7 +396,6 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
 
         {/* MIDDLE: problems */}
         <section className="flex min-w-0 flex-col lg:min-h-0">
-          {/* NEW: message bar (sign-in reminder, future-date warning) */}
           {notice && (
             <div
               role="status"
@@ -355,7 +411,6 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
               </button>
             </div>
           )}
-          {/* NEW: shows which date new ticks are counted on */}
           {activeDate !== today && (
             <div className="mb-3 flex shrink-0 items-center justify-between gap-2 rounded border border-brand/60 bg-brand/10 px-3 py-2 text-sm">
               <span>
@@ -387,6 +442,40 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
               </div>
             ))}
           </div>
+
+          {/* NEW: what to solve next, and a random pick */}
+          {next && (
+            <div className="mb-3 flex shrink-0 gap-2">
+              <a
+                href={lcUrl(next.slug)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex min-w-0 flex-1 items-center gap-3 rounded border border-brand/50 bg-brand/10 px-3 py-2 text-sm hover:bg-brand/20"
+              >
+                <span aria-hidden>🎯</span>
+                <span className="min-w-0 flex-1 truncate">
+                  <span className="text-slate-400">Next up: </span>
+                  <strong>
+                    {next.id}. {next.title}
+                  </strong>
+                </span>
+                <span
+                  className={`shrink-0 text-xs font-medium ${DIFF[next.difficulty]}`}
+                >
+                  {next.difficulty}
+                </span>
+                <span aria-hidden>→</span>
+              </a>
+              <button
+                onClick={surprise}
+                aria-label="Surprise me: open a random unsolved problem"
+                title="Open a random unsolved problem from this list"
+                className="shrink-0 rounded border border-line bg-panel px-3 py-2 text-sm hover:bg-line"
+              >
+                🎲 <span className="hidden sm:inline">Surprise me</span>
+              </button>
+            </div>
+          )}
 
           <div className="mb-3 flex shrink-0 flex-wrap items-center gap-2">
             <h1 className="mr-auto text-lg font-bold">
@@ -422,7 +511,13 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
                   type="checkbox"
                   className="h-5 w-5 shrink-0 accent-[#7c6cf6]"
                   checked={!!solved[p.id]}
-                  onChange={() => toggle(p.id)}
+                  onChange={(e) => {
+                    const r = e.currentTarget.getBoundingClientRect();
+                    toggle(p.id, {
+                      x: r.left + r.width / 2,
+                      y: r.top + r.height / 2,
+                    });
+                  }}
                   aria-label={`Mark ${p.title} as solved`}
                 />
                 <span className="w-12 shrink-0 text-sm text-slate-500">
@@ -474,6 +569,12 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
               <p className="text-sm text-slate-400">Solved today</p>
               <p className="text-3xl font-bold">{todayList.length}</p>
             </div>
+            {/* NEW: streak chip */}
+            {stats.current > 0 && (
+              <p className="mt-1 text-xs text-amber-300">
+                🔥 {stats.current}-day streak
+              </p>
+            )}
             {todayList.length > 0 && (
               <ul className="mt-2 max-h-28 space-y-1 overflow-y-auto text-sm">
                 {todayList.map((p) => (
@@ -509,26 +610,25 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
 
           <div className="rounded border border-line bg-panel p-4">
             <div className="mb-3 flex gap-1 rounded bg-ink p-1 text-sm">
-              {(["calendar", "skills"] as const).map((t) => (
+              {(["calendar", "skills", "streak"] as const).map((t) => (
                 <button
                   key={t}
                   onClick={() => setTab(t)}
-                  className={`flex-1 rounded px-2 py-1 capitalize ${tab === t ? "bg-line font-semibold" : "text-slate-400"}`}
+                  className={`flex-1 rounded px-1 py-1 ${tab === t ? "bg-line font-semibold" : "text-slate-400"}`}
                 >
-                  {t}
+                  {TAB_LABEL[t]}
                 </button>
               ))}
             </div>
 
             {tab === "calendar" ? (
-              /* CHANGED: the calendar now controls the date new ticks count on */
               <Calendar
                 solved={solved}
                 byId={byId}
                 selected={activeDate}
                 onSelect={setActiveDate}
               />
-            ) : (
+            ) : tab === "skills" ? (
               <div className="space-y-4">
                 <div>
                   <p className="mb-2 text-sm font-semibold">Difficulty</p>
@@ -585,6 +685,14 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
                   })}
                 </div>
               </div>
+            ) : (
+              <Momentum
+                stats={stats}
+                daily={daily}
+                solved={solved}
+                signedIn={!!isSignedIn}
+                onToggle={toggle}
+              />
             )}
           </div>
         </aside>
