@@ -1,7 +1,19 @@
 import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/supabase";
+import problems from "@/data/problems.json";
+import {
+  allow,
+  forbidden,
+  sameOrigin,
+  tooMany,
+  validDay,
+} from "@/lib/security";
 
-// GET: returns this user's solved problems as { "1": "2026-10-23", ... }
+// Only real LeetCode problem numbers from your own list are accepted
+const VALID_IDS = new Set<number>(
+  (problems as { id: number }[]).map((p) => p.id),
+);
+
 export async function GET() {
   const { userId } = await auth();
   if (!userId) return Response.json({ solved: {} });
@@ -10,41 +22,55 @@ export async function GET() {
     .from("progress")
     .select("problem_id, solved_on")
     .eq("user_id", userId);
-  if (error) return Response.json({ error: error.message }, { status: 500 });
-
+  if (error) {
+    console.error("progress GET:", error.message);
+    return Response.json({ error: "Could not load progress" }, { status: 500 });
+  }
   const solved: Record<number, string> = {};
-  for (const r of data) solved[r.problem_id] = r.solved_on;
+  for (const r of data ?? []) solved[r.problem_id] = r.solved_on;
   return Response.json({ solved });
 }
 
-// POST: { problemId, solved: true|false, solvedOn: "YYYY-MM-DD" } adds or removes the row
 export async function POST(req: Request) {
+  if (!sameOrigin(req)) return forbidden();
   const { userId } = await auth();
   if (!userId)
     return Response.json({ error: "Sign in first" }, { status: 401 });
+  if (!(await allow(`progress:${userId}`, 120, 60))) return tooMany();
 
-  const { problemId, solved, solvedOn } = await req.json();
-  if (!Number.isInteger(problemId) || typeof solved !== "boolean") {
+  const body = await req.json().catch(() => null);
+  const problemId = body?.problemId;
+  if (
+    !Number.isInteger(problemId) ||
+    !VALID_IDS.has(problemId) ||
+    typeof body?.solved !== "boolean"
+  ) {
     return Response.json({ error: "bad request" }, { status: 400 });
   }
 
-  if (solved) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(solvedOn))
+  if (body.solved) {
+    if (!validDay(body.solvedOn))
       return Response.json({ error: "bad date" }, { status: 400 });
     const { error } = await db
       .from("progress")
       .upsert(
-        { user_id: userId, problem_id: problemId, solved_on: solvedOn },
+        { user_id: userId, problem_id: problemId, solved_on: body.solvedOn },
         { onConflict: "user_id,problem_id" },
       );
-    if (error) return Response.json({ error: error.message }, { status: 500 });
+    if (error) {
+      console.error("progress save:", error.message);
+      return Response.json({ error: "Could not save" }, { status: 500 });
+    }
   } else {
     const { error } = await db
       .from("progress")
       .delete()
       .eq("user_id", userId)
       .eq("problem_id", problemId);
-    if (error) return Response.json({ error: error.message }, { status: 500 });
+    if (error) {
+      console.error("progress delete:", error.message);
+      return Response.json({ error: "Could not save" }, { status: 500 });
+    }
   }
   return Response.json({ ok: true });
 }

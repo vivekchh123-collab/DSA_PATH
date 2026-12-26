@@ -1,6 +1,10 @@
 import { clerkMiddleware } from "@clerk/nextjs/server";
 
-export default clerkMiddleware();
+export default clerkMiddleware({
+  // Report-only: nothing is blocked yet. Problems appear in the browser console.
+  // After sign-up, sign-in and Feedback work with no warnings, change this to false.
+  contentSecurityPolicy: { reportOnly: true },
+});
 
 export const config = {
   matcher: [

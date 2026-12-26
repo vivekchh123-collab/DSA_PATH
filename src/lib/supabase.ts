@@ -1,3 +1,4 @@
+import "server-only"; // the build fails if this file is ever imported in browser code
 import { createClient } from "@supabase/supabase-js";
 
 export const db = createClient(
