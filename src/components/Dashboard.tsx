@@ -9,15 +9,18 @@ import {
 } from "@clerk/nextjs";
 import { TOPICS } from "@/lib/topics";
 import Calendar from "@/components/Calendar";
-import Momentum from "@/components/Momentum"; // NEW
+import Momentum from "@/components/Momentum";
+import Galaxy from "@/components/Galaxy"; // NEW
 import {
   BADGES,
   calcStats,
   dailyChallenge,
   earnedIds,
   nextUp,
-} from "@/lib/momentum"; // NEW
-import { burst } from "@/lib/confetti"; // NEW
+} from "@/lib/momentum";
+import { dueCount } from "@/lib/galaxy"; // NEW
+import { burst } from "@/lib/confetti";
+import { useReviews } from "@/lib/useReviews"; // NEW
 
 export type Problem = {
   id: number;
@@ -34,13 +37,13 @@ type Counts = {
   registered: number | null;
 };
 type Tally = { done: number; total: number };
-type Tab = "calendar" | "skills" | "streak"; // NEW
+type Tab = "calendar" | "skills" | "streak";
 
 const TAB_LABEL: Record<Tab, string> = {
   calendar: "Calendar",
   skills: "Skills",
   streak: "🔥 Streak",
-}; // NEW
+};
 
 const DIFF: Record<string, string> = {
   Easy: "text-emerald-400",
@@ -82,6 +85,8 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
   const [barHidden, setBarHidden] = useState(false);
   const [activeDate, setActiveDate] = useState(todayKey()); // the date new ticks are counted on
   const [notice, setNotice] = useState("");
+  const [galaxy, setGalaxy] = useState<"map" | "review" | null>(null); // NEW
+  const rv = useReviews(isSignedIn); // NEW
 
   // Ticks are saved only for signed-in users.
   // Guests can tick during the visit, but nothing is stored and a reload clears it.
@@ -147,7 +152,7 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
   );
   const today = todayKey();
 
-  // NEW: ticks can come from the problem list or from the daily challenge card.
+  // Ticks can come from the problem list or from the daily challenge card.
   // `at` is where on the screen the confetti should start.
   const toggle = (id: number, at?: { x: number; y: number }) => {
     const nowSolved = !solved[id];
@@ -163,7 +168,7 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
     else delete next[id];
     setSolved(next);
 
-    if (nowSolved && at) burst(at.x, at.y); // NEW: confetti
+    if (nowSolved && at) burst(at.x, at.y); // confetti
 
     if (!isSignedIn) {
       setNotice(
@@ -172,7 +177,7 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
       return;
     }
 
-    // NEW: tell the user when a badge was just unlocked
+    // tell the user when a badge was just unlocked
     if (nowSolved) {
       const had = new Set(earnedIds(calcStats(solved, byId, todayKey())));
       const after = calcStats(next, byId, todayKey());
@@ -235,7 +240,7 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
     [topicStats],
   );
 
-  // NEW: streak, badges, daily challenge and "next up"
+  // streak, badges, daily challenge, "next up" and reviews due
   const stats = useMemo(
     () => calcStats(solved, byId, today),
     [solved, byId, today],
@@ -248,6 +253,10 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
     () => nextUp(problems, solved, topic),
     [problems, solved, topic],
   );
+  const due = useMemo(
+    () => dueCount(problems, solved, rv.cards, today),
+    [problems, solved, rv.cards, today],
+  ); // NEW
 
   const todayList = useMemo(
     () => problems.filter((p) => solved[p.id] === today),
@@ -277,7 +286,7 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
       : res;
   }, [problems, topic, diff, q]);
 
-  // NEW: open a random unsolved problem from whatever list is on screen
+  // open a random unsolved problem from whatever list is on screen
   const surprise = () => {
     const pool = list.filter((p) => !solved[p.id] && !p.premium);
     if (!pool.length) {
@@ -334,6 +343,14 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
             </button>
           </div>
           <div className="ml-auto flex items-center gap-2">
+            {/* NEW: opens the Memory Galaxy */}
+            <button
+              onClick={() => setGalaxy("map")}
+              aria-label="Open Memory Galaxy"
+              className="rounded border border-line px-3 py-2 text-sm hover:bg-panel"
+            >
+              🌌<span className="hidden sm:inline"> Galaxy</span>
+            </button>
             <Show when="signed-out">
               <SignInButton mode="modal">
                 <button className="rounded border border-line px-3 py-2 text-sm hover:bg-panel">
@@ -443,7 +460,21 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
             ))}
           </div>
 
-          {/* NEW: what to solve next, and a random pick */}
+          {/* NEW: reviews that are due (signed-in users) */}
+          {isSignedIn && due > 0 && (
+            <button
+              onClick={() => setGalaxy("review")}
+              className="mb-3 flex w-full shrink-0 items-center justify-between gap-2 rounded border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-left text-sm hover:bg-amber-400/20"
+            >
+              <span>
+                🧠 <strong>{due}</strong>{" "}
+                {due === 1 ? "problem is" : "problems are"} due for review
+              </span>
+              <span className="shrink-0 text-amber-300">Review now →</span>
+            </button>
+          )}
+
+          {/* what to solve next, and a random pick */}
           {next && (
             <div className="mb-3 flex shrink-0 gap-2">
               <a
@@ -569,7 +600,6 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
               <p className="text-sm text-slate-400">Solved today</p>
               <p className="text-3xl font-bold">{todayList.length}</p>
             </div>
-            {/* NEW: streak chip */}
             {stats.current > 0 && (
               <p className="mt-1 text-xs text-amber-300">
                 🔥 {stats.current}-day streak
@@ -697,6 +727,21 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
           </div>
         </aside>
       </main>
+
+      {/* NEW: the Memory Galaxy window */}
+      <Galaxy
+        open={galaxy}
+        onClose={() => setGalaxy(null)}
+        problems={problems}
+        solved={solved}
+        cards={rv.cards}
+        rate={rv.rate}
+        signedIn={!!isSignedIn}
+        onPickTopic={(t) => {
+          setTopic(t);
+          setGalaxy(null);
+        }}
+      />
     </div>
   );
 }
