@@ -1,4 +1,6 @@
 "use client";
+
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import {
   Show,
@@ -10,7 +12,7 @@ import {
 import { TOPICS } from "@/lib/topics";
 import Calendar from "@/components/Calendar";
 import Momentum from "@/components/Momentum";
-import Galaxy from "@/components/Galaxy"; // NEW
+import Galaxy from "@/components/Galaxy";
 import {
   BADGES,
   calcStats,
@@ -18,9 +20,13 @@ import {
   earnedIds,
   nextUp,
 } from "@/lib/momentum";
-import { dueCount } from "@/lib/galaxy"; // NEW
+import { dueCount } from "@/lib/galaxy";
 import { burst } from "@/lib/confetti";
-import { useReviews } from "@/lib/useReviews"; // NEW
+import { useReviews } from "@/lib/useReviews";
+
+// the opening screen and the theater load only when needed
+const Intro = dynamic(() => import("@/components/Intro"), { ssr: false });
+const Theater = dynamic(() => import("@/components/Theater"), { ssr: false });
 
 export type Problem = {
   id: number;
@@ -85,8 +91,27 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
   const [barHidden, setBarHidden] = useState(false);
   const [activeDate, setActiveDate] = useState(todayKey()); // the date new ticks are counted on
   const [notice, setNotice] = useState("");
-  const [galaxy, setGalaxy] = useState<"map" | "review" | null>(null); // NEW
-  const rv = useReviews(isSignedIn); // NEW
+  const [galaxy, setGalaxy] = useState<"map" | "review" | null>(null);
+  const rv = useReviews(isSignedIn);
+  const [intro, setIntro] = useState(false);
+  const [theater, setTheater] = useState(false);
+
+  // the opening screen shows once per browser
+  useEffect(() => {
+    try {
+      if (!localStorage.getItem("dsapath-intro-v1")) setIntro(true);
+    } catch {
+      /* private mode: skip it */
+    }
+  }, []);
+  const closeIntro = () => {
+    try {
+      localStorage.setItem("dsapath-intro-v1", "1");
+    } catch {
+      /* ignore */
+    }
+    setIntro(false);
+  };
 
   // Ticks are saved only for signed-in users.
   // Guests can tick during the visit, but nothing is stored and a reload clears it.
@@ -256,7 +281,7 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
   const due = useMemo(
     () => dueCount(problems, solved, rv.cards, today),
     [problems, solved, rv.cards, today],
-  ); // NEW
+  );
 
   const todayList = useMemo(
     () => problems.filter((p) => solved[p.id] === today),
@@ -343,7 +368,14 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
             </button>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            {/* NEW: opens the Memory Galaxy */}
+            <button
+              onClick={() => setTheater(true)}
+              aria-label="Open Algorithm Theater"
+              className="rounded border border-line px-3 py-2 text-sm hover:bg-panel"
+            >
+              🎭<span className="hidden sm:inline"> Theater</span>
+            </button>
+            {/* opens the Memory Galaxy */}
             <button
               onClick={() => setGalaxy("map")}
               aria-label="Open Memory Galaxy"
@@ -460,7 +492,7 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
             ))}
           </div>
 
-          {/* NEW: reviews that are due (signed-in users) */}
+          {/* reviews that are due (signed-in users) */}
           {isSignedIn && due > 0 && (
             <button
               onClick={() => setGalaxy("review")}
@@ -728,7 +760,28 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
         </aside>
       </main>
 
-      {/* NEW: the Memory Galaxy window */}
+      {intro && (
+        <Intro
+          problemCount={problems.length}
+          online={counts?.online ?? null}
+          onEnter={closeIntro}
+          onTheater={() => {
+            closeIntro();
+            setTheater(true);
+          }}
+        />
+      )}
+      {theater && (
+        <Theater
+          onClose={() => setTheater(false)}
+          onReplayIntro={() => {
+            setTheater(false);
+            setIntro(true);
+          }}
+        />
+      )}
+
+      {/* the Memory Galaxy window */}
       <Galaxy
         open={galaxy}
         onClose={() => setGalaxy(null)}
