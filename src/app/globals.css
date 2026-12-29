@@ -7,6 +7,14 @@
 @keyframes introIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes barGrow { from { width: 0; } }
 
+/* the pulsing ring the tutorial puts around a control */
+@keyframes tourPulse {
+  0%, 100% { box-shadow: 0 0 0 2px #fb8a4a, 0 0 0 0 rgba(251, 138, 74, 0.65); }
+  50% { box-shadow: 0 0 0 2px #fb8a4a, 0 0 0 10px rgba(251, 138, 74, 0); }
+}
+.tour-hl { animation: tourPulse 1.6s ease-in-out infinite; position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .tour-hl { animation: none; box-shadow: 0 0 0 3px #fb8a4a; } }
+
 .fade-up { animation: fadeUp 0.4s ease-out; }          /* feedback list */
 .bar-grow { animation: barGrow 0.8s ease-out; }        /* rating bars */
 .intro-in { animation: introIn 0.5s ease-out both; }   /* opening screen */

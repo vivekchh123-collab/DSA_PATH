@@ -14,10 +14,14 @@ import {
   type PathResult,
   type SortAlgo,
 } from "@/lib/algos";
+import TheaterTour, { tourDone } from "@/components/TheaterTour";
 
 const btn =
   "rounded border border-line bg-panel px-3 py-2 text-sm hover:bg-line disabled:opacity-50";
 const on = "border-brand bg-brand/20";
+// tells the tutorial what the user just did
+const say = (action: string) =>
+  window.dispatchEvent(new CustomEvent("theater:action", { detail: action }));
 
 /* ============================ PATHFINDING ============================ */
 type Tool = "wall" | "mud" | "erase";
@@ -300,6 +304,7 @@ function PathLab() {
     if (st.grid[i] === v) return;
     st.grid[i] = v;
     edited();
+    say("paint");
   };
   const move = (i: number) => {
     const st = S.current!;
@@ -307,46 +312,63 @@ function PathLab() {
     if (st.drag === "start") {
       st.start = i;
       edited();
+      say("move");
     } else if (st.drag === "end") {
       st.end = i;
       edited();
+      say("move");
     }
   };
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        {PATH_ALGOS.map((a) => (
-          <button
-            key={a.id}
-            className={`${btn} ${algo === a.id ? on : ""}`}
-            onClick={() => {
-              setAlgo(a.id);
-              run(false, a.id);
-            }}
-          >
-            {a.name}
-          </button>
-        ))}
+        <div
+          data-tour="algos"
+          className="flex flex-wrap items-center gap-2 rounded-lg p-1"
+        >
+          {PATH_ALGOS.map((a) => (
+            <button
+              key={a.id}
+              className={`${btn} ${algo === a.id ? on : ""}`}
+              onClick={() => {
+                setAlgo(a.id);
+                run(false, a.id);
+                say("algo");
+              }}
+            >
+              {a.name}
+            </button>
+          ))}
+        </div>
         <span className="mx-1 hidden h-6 w-px bg-line sm:block" />
-        {(
-          [
-            ["wall", "🧱 Wall"],
-            ["mud", "🟫 Mud"],
-            ["erase", "🧽 Erase"],
-          ] as const
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            className={`${btn} ${tool === k ? on : ""}`}
-            onClick={() => setTool(k)}
-          >
-            {label}
-          </button>
-        ))}
+        <div
+          data-tour="tools"
+          className="flex flex-wrap items-center gap-2 rounded-lg p-1"
+        >
+          {(
+            [
+              ["wall", "🧱 Wall"],
+              ["mud", "🟫 Mud"],
+              ["erase", "🧽 Erase"],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              data-tour={k === "mud" ? "mud" : undefined}
+              className={`${btn} ${tool === k ? on : ""}`}
+              onClick={() => {
+                setTool(k);
+                if (k === "mud") say("mud");
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div ref={wrap} className="w-full">
+      <div ref={wrap} data-tour="board" className="w-full rounded-lg">
         <canvas
           ref={cv}
           aria-label="Pathfinding board. Draw walls with the mouse or your finger."
@@ -391,12 +413,14 @@ function PathLab() {
           🧱 Random walls
         </button>
         <button
+          data-tour="mud"
           className={btn}
           onClick={() => {
             const st = S.current;
             if (st) {
               addMud(st.grid, st.cols, st.rows, [st.start, st.end]);
               edited();
+              say("mud");
             }
           }}
         >
@@ -405,7 +429,14 @@ function PathLab() {
         <button className={btn} onClick={() => fresh("open")}>
           🧹 Clear
         </button>
-        <button className={`${btn} border-glow/60 text-glow`} onClick={compare}>
+        <button
+          data-tour="compare"
+          className={`${btn} border-glow/60 text-glow`}
+          onClick={() => {
+            compare();
+            say("compare");
+          }}
+        >
           ⚔ Compare all
         </button>
         <label className="ml-auto flex items-center gap-2 text-sm text-slate-400">
@@ -632,6 +663,7 @@ function SortLab() {
     R.running = true;
     setRunning(true);
     setMsg("Racing…");
+    say("start");
     if (soundRef.current && !audio.current) audio.current = new AudioContext();
     let frame = 0;
     const loop = () => {
@@ -695,52 +727,65 @@ function SortLab() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          className={select}
-          value={a0}
-          disabled={running}
-          onChange={(e) => setA0(e.target.value as SortAlgo)}
-          aria-label="Left algorithm"
+        <div
+          data-tour="sort-pick"
+          className="flex flex-wrap items-center gap-2 rounded-lg p-1"
         >
-          {SORT_ALGOS.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-        <span className="text-slate-500">vs</span>
-        <select
-          className={select}
-          value={a1}
-          disabled={running}
-          onChange={(e) => setA1(e.target.value as SortAlgo)}
-          aria-label="Right algorithm"
-        >
-          {SORT_ALGOS.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-        <select
-          className={select}
-          value={n}
-          disabled={running}
-          onChange={(e) => setN(Number(e.target.value))}
-          aria-label="Number of bars"
-        >
-          {[16, 32, 64, 96].map((v) => (
-            <option key={v} value={v}>
-              {v} bars
-            </option>
-          ))}
-        </select>
+          <select
+            className={select}
+            value={a0}
+            disabled={running}
+            onChange={(e) => {
+              setA0(e.target.value as SortAlgo);
+              say("pick");
+            }}
+            aria-label="Left algorithm"
+          >
+            {SORT_ALGOS.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+          <span className="text-slate-500">vs</span>
+          <select
+            className={select}
+            value={a1}
+            disabled={running}
+            onChange={(e) => {
+              setA1(e.target.value as SortAlgo);
+              say("pick");
+            }}
+            aria-label="Right algorithm"
+          >
+            {SORT_ALGOS.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+          <select
+            className={select}
+            value={n}
+            disabled={running}
+            onChange={(e) => setN(Number(e.target.value))}
+            aria-label="Number of bars"
+          >
+            {[16, 32, 64, 96].map((v) => (
+              <option key={v} value={v}>
+                {v} bars
+              </option>
+            ))}
+          </select>
+        </div>
         <button
+          data-tour="sound"
           className={`${btn} ${sound ? on : ""}`}
           aria-pressed={sound}
           onClick={() => {
             const next = !sound;
             setSound(next);
+            say("sound");
             if (next && !audio.current) audio.current = new AudioContext();
           }}
         >
@@ -778,14 +823,22 @@ function SortLab() {
             ⏹ Stop
           </button>
         ) : (
-          <button className={`${btn} bg-brand/30`} onClick={start}>
+          <button
+            data-tour="start"
+            className={`${btn} bg-brand/30`}
+            onClick={start}
+          >
             🏁 Start race
           </button>
         )}
         <button
+          data-tour="shuffle"
           className={btn}
           disabled={running}
-          onClick={() => prepare(true)}
+          onClick={() => {
+            prepare(true);
+            say("shuffle");
+          }}
         >
           🔀 New numbers
         </button>
@@ -817,6 +870,19 @@ export default function Theater({
   onReplayIntro: () => void;
 }) {
   const [tab, setTab] = useState<"path" | "sort">("path");
+  const [tour, setTour] = useState<"path" | "sort" | null>(null);
+  const [tourKey, setTourKey] = useState(0);
+
+  // the first time someone opens each tab, the tutorial starts by itself
+  useEffect(() => {
+    setTour(null);
+    if (tourDone(tab)) return;
+    const t = window.setTimeout(() => {
+      setTourKey((k) => k + 1);
+      setTour(tab);
+    }, 800);
+    return () => window.clearTimeout(t);
+  }, [tab]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -832,62 +898,84 @@ export default function Theater({
   }, [onClose]);
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-black/80 sm:items-center sm:p-4"
-      onClick={onClose}
-    >
+    <>
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="theater-title"
-        onClick={(e) => e.stopPropagation()}
-        className="max-h-[95dvh] w-full max-w-5xl space-y-4 overflow-y-auto rounded-t-2xl border border-line bg-ink p-4 sm:rounded-2xl sm:p-5"
+        className="fixed inset-0 z-[60] flex items-end justify-center bg-black/80 sm:items-center sm:p-4"
+        onClick={onClose}
       >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 id="theater-title" className="text-xl font-bold">
-              🎭 Algorithm Theater
-            </h2>
-            <p className="text-xs text-slate-400">
-              See algorithms think. Everything here runs live in your browser.
-            </p>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="theater-title"
+          onClick={(e) => e.stopPropagation()}
+          className={`max-h-[95dvh] w-full max-w-5xl space-y-4 overflow-y-auto rounded-t-2xl border border-line bg-ink p-4 sm:rounded-2xl sm:p-5 ${tour ? "pb-56" : ""}`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 id="theater-title" className="text-xl font-bold">
+                🎭 Algorithm Theater
+              </h2>
+              <p className="text-xs text-slate-400">
+                See algorithms think. Everything here runs live in your browser.
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  setTourKey((k) => k + 1);
+                  setTour(tab);
+                }}
+                className="rounded border border-line px-3 py-1 text-sm hover:bg-panel"
+              >
+                ❓ Tutorial
+              </button>
+              <button
+                onClick={onReplayIntro}
+                className="rounded border border-line px-3 py-1 text-sm hover:bg-panel"
+              >
+                ✨ Replay intro
+              </button>
+              <button
+                onClick={onClose}
+                aria-label="Close"
+                className="rounded border border-line px-2 py-1 text-sm hover:bg-panel"
+              >
+                ✕
+              </button>
+            </div>
           </div>
-          <div className="flex gap-2">
-            <button
-              onClick={onReplayIntro}
-              className="rounded border border-line px-3 py-1 text-sm hover:bg-panel"
-            >
-              ✨ Replay intro
-            </button>
-            <button
-              onClick={onClose}
-              aria-label="Close"
-              className="rounded border border-line px-2 py-1 text-sm hover:bg-panel"
-            >
-              ✕
-            </button>
+          <div
+            role="tablist"
+            className="flex gap-1 rounded bg-panel p-1 text-sm"
+          >
+            {(
+              [
+                ["path", "🧭 Pathfinding"],
+                ["sort", "📊 Sorting race"],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                role="tab"
+                aria-selected={tab === k}
+                onClick={() => setTab(k)}
+                className={`flex-1 rounded px-3 py-2 ${tab === k ? "bg-line font-semibold" : "text-slate-400"}`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
+          {tab === "path" ? <PathLab /> : <SortLab />}
         </div>
-        <div role="tablist" className="flex gap-1 rounded bg-panel p-1 text-sm">
-          {(
-            [
-              ["path", "🧭 Pathfinding"],
-              ["sort", "📊 Sorting race"],
-            ] as const
-          ).map(([k, label]) => (
-            <button
-              key={k}
-              role="tab"
-              aria-selected={tab === k}
-              onClick={() => setTab(k)}
-              className={`flex-1 rounded px-3 py-2 ${tab === k ? "bg-line font-semibold" : "text-slate-400"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {tab === "path" ? <PathLab /> : <SortLab />}
       </div>
-    </div>
+      {/* outside the dark backdrop, so clicking the tutorial never closes the Theater */}
+      {tour && (
+        <TheaterTour
+          key={`${tour}-${tourKey}`}
+          which={tour}
+          onEnd={() => setTour(null)}
+        />
+      )}
+    </>
   );
 }
