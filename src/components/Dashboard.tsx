@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   Show,
@@ -393,6 +394,13 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
             >
               🌌<span className="hidden sm:inline"> Galaxy</span>
             </button>
+            <Link
+              href="/leaderboard"
+              aria-label="Open leaderboard"
+              className="rounded border border-line px-3 py-2 text-sm hover:bg-panel"
+            >
+              🏆<span className="hidden sm:inline"> Leaderboard</span>
+            </Link>
             <Show when="signed-out">
               <SignInButton mode="modal">
                 <button className="rounded border border-line px-3 py-2 text-sm hover:bg-panel">
