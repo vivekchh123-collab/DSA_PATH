@@ -118,10 +118,20 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
   useEffect(() => {
     if (!isLoaded) return;
     if (isSignedIn) {
-      fetch("/api/progress")
-        .then((r) => r.json())
-        .then((d) => setSolved(d.solved ?? {}))
-        .catch(() => {});
+      // sync LeetCode first, then load ticks; repeat when the user returns to this tab
+      const load = () =>
+        fetch("/api/leetcode", { method: "POST", body: "{}" })
+          .catch(() => {})
+          .then(() => fetch("/api/progress"))
+          .then((r) => r.json())
+          .then((d) => setSolved(d.solved ?? {}))
+          .catch(() => {});
+      load();
+      const onShow = () => {
+        if (document.visibilityState === "visible") load();
+      };
+      document.addEventListener("visibilitychange", onShow);
+      return () => document.removeEventListener("visibilitychange", onShow);
     } else {
       setSolved({});
       localStorage.removeItem(STORE); // clear ticks an older version saved in this browser
