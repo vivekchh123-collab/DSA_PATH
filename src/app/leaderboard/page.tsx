@@ -39,10 +39,23 @@ export default function Leaderboard() {
 
       {data?.code && !data.me && (
         <section className="mb-6 rounded-lg border border-line p-4 text-sm">
-          <p className="mb-2">
-            To join, add <code className="text-glow">{data.code}</code> to About
-            Me in your LeetCode profile, then enter your username. Your first
-            name, username, points and streak will be public.
+          <h2 className="mb-2 font-semibold text-white">How to join</h2>
+          <ol className="mb-3 list-decimal space-y-1 pl-5">
+            <li>
+              On LeetCode, open your profile and click{" "}
+              <strong>Edit Profile</strong>.
+            </li>
+            <li>
+              Add <code className="select-all text-glow">{data.code}</code> to
+              your About Me (ReadMe) and save.
+            </li>
+            <li>Copy your LeetCode username (not your full name).</li>
+            <li>
+              Enter the username below and click <strong>Connect</strong>.
+            </li>
+          </ol>
+          <p className="mb-3 text-slate-400">
+            Your first name, username, points and streak will be public.
           </p>
           <div className="flex gap-2">
             <input
