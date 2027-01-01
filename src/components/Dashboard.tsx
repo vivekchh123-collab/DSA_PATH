@@ -148,23 +148,39 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
 
   // Visitors, online and registered counts
   useEffect(() => {
-    let id = localStorage.getItem("dsapath-vid");
+    // some phone browsers block storage or lack randomUUID; still count them
+    const newId = () =>
+      "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) =>
+        (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16),
+      );
+    let id = "";
+    try {
+      id = sessionStorage.getItem("dsapath-vid") ?? "";
+    } catch {}
     if (!id) {
-      id = crypto.randomUUID();
-      localStorage.setItem("dsapath-vid", id);
+      id = newId();
+      try {
+        sessionStorage.setItem("dsapath-vid", id);
+      } catch {}
     }
-    const ping = () =>
-      fetch("/api/ping", { method: "POST", body: JSON.stringify({ id }) })
+    const ping = () => {
+      if (document.hidden) return;
+      fetch("/api/ping", { method: "POST", body: JSON.stringify({ id }), cache: "no-store" })
         .then((r) => r.json())
         .then((d) => {
           if (!d.error) setCounts(d);
+          else console.warn("ping:", d.error);
         })
-        .catch(() => {});
+        .catch((e) => console.warn("ping:", e));
+    };
     ping();
-    const t = setInterval(() => {
-      if (!document.hidden) ping();
-    }, 30000);
-    return () => clearInterval(t);
+    const t = setInterval(ping, 30000);
+    // phones pause background tabs, so update as soon as the user comes back
+    document.addEventListener("visibilitychange", ping);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", ping);
+    };
   }, []);
 
   // On phones, hide the header while scrolling down and show it again
@@ -495,7 +511,7 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
           <div className="mb-3 grid shrink-0 grid-cols-3 gap-2 text-center text-xs sm:text-sm">
             {(
               [
-                ["Visitors", counts?.visitors],
+                ["Visits", counts?.visitors],
                 ["Registered", counts?.registered],
                 ["Online now", counts?.online],
               ] as [string, number | null | undefined][]
