@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { ListSkeleton } from "@/components/Skeleton";
 
 type Row = { name: string; username: string; points: number; streak: number };
 type Data = { rows: Row[]; me?: string | null; code?: string };
@@ -92,6 +93,7 @@ export default function Leaderboard() {
           </button>
         ))}
       </div>
+      {!data && !message && <ListSkeleton />}
       <ol>
         {data?.rows.map((row, i) => (
           <li

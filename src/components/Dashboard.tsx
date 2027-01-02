@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import { HomeSkeleton } from "@/components/Skeleton";
 import { useEffect, useMemo, useState } from "react";
 import {
   Show,
@@ -81,6 +82,12 @@ const ytUrl = (p: Problem) =>
 
 export default function Dashboard({ problems }: { problems: Problem[] }) {
   const { isSignedIn, isLoaded } = useAuth();
+  // give up waiting after 4s so a sign-in problem never hides the site
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), 4000);
+    return () => clearTimeout(t);
+  }, []);
   const [topic, setTopic] = useState("All");
   const [diff, setDiff] = useState("All");
   const [q, setQ] = useState("");
@@ -151,7 +158,11 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
     // some phone browsers block storage or lack randomUUID; still count them
     const newId = () =>
       "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) =>
-        (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16),
+        (
+          Number(c) ^
+          (crypto.getRandomValues(new Uint8Array(1))[0] &
+            (15 >> (Number(c) / 4)))
+        ).toString(16),
       );
     let id = "";
     try {
@@ -165,7 +176,11 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
     }
     const ping = () => {
       if (document.hidden) return;
-      fetch("/api/ping", { method: "POST", body: JSON.stringify({ id }), cache: "no-store" })
+      fetch("/api/ping", {
+        method: "POST",
+        body: JSON.stringify({ id }),
+        cache: "no-store",
+      })
         .then((r) => r.json())
         .then((d) => {
           if (!d.error) setCounts(d);
@@ -357,6 +372,8 @@ export default function Dashboard({ problems }: { problems: Problem[] }) {
     setTopic(t);
     setLeftOpen(false);
   };
+
+  if (!isLoaded && !waited) return <HomeSkeleton />;
 
   return (
     <div className="flex flex-col lg:h-full lg:min-h-0">
